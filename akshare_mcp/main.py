@@ -50,7 +50,7 @@ def search(
 
 
 @mcp.tool(
-    title="获取股票信息",
+    title="获取股票基本信息",
     description="根据股票代码和市场获取股票基本信息, 不支持加密货币",
 )
 def stock_info(
@@ -77,8 +77,8 @@ def stock_info(
 
 
 @mcp.tool(
-    title="获取股票详细信息",
-    description="根据股票代码和市场获取股票详细档案信息，包括公司简介、IPO信息等",
+    title="获取股票概要信息",
+    description="根据股票代码和市场获取股票概要信息，包括公司简介、IPO信息等",
 )
 def stock_summary(
     symbol: str = field_symbol,

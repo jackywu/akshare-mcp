@@ -1,5 +1,5 @@
 [project]
-name = "mcp-aktools"
+name = "akshare-mcp"
 version = "0.1.13"
 description = "MCP Server for stock and crypto"
 readme = "README.md"
@@ -15,11 +15,11 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/aahl/mcp-aktools"
-Repository = "https://github.com/aahl/mcp-aktools.git"
+Homepage = "https://github.com/jackywu/akshare-mcp"
+Repository = "https://github.com/jackywu/akshare-mcp.git"
 
 [project.scripts]
-mcp-aktools = "mcp_aktools:main"
+akshare-mcp = "akshare_mcp:main"
 
 [build-system]
 requires = ["hatchling"]

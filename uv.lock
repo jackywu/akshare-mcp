@@ -188,6 +188,39 @@ wheels = [
 ]
 
 [[package]]
+name = "akshare-mcp"
+version = "0.1.13"
+source = { editable = "." }
+dependencies = [
+    { name = "akshare" },
+    { name = "cachetools" },
+    { name = "diskcache" },
+    { name = "fastmcp" },
+    { name = "pre-commit" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "mypy" },
+    { name = "ruff" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "akshare", specifier = ">=1.18.12" },
+    { name = "cachetools", specifier = ">=6.2.0" },
+    { name = "diskcache", specifier = ">=5.6.0" },
+    { name = "fastmcp", specifier = ">=2.0.0" },
+    { name = "pre-commit", specifier = ">=4.5.1" },
+]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "mypy", specifier = ">=1.19.1" },
+    { name = "ruff", specifier = ">=0.14.11" },
+]
+
+[[package]]
 name = "annotated-types"
 version = "0.7.0"
 source = { registry = "https://mirrors.aliyun.com/pypi/simple/" }
@@ -1374,39 +1407,6 @@ dependencies = [
 sdist = { url = "https://mirrors.aliyun.com/pypi/packages/d5/2d/649d80a0ecf6a1f82632ca44bec21c0461a9d9fc8934d38cb5b319f2db5e/mcp-1.25.0.tar.gz", hash = "sha256:56310361ebf0364e2d438e5b45f7668cbb124e158bb358333cd06e49e83a6802" }
 wheels = [
     { url = "https://mirrors.aliyun.com/pypi/packages/e2/fc/6dc7659c2ae5ddf280477011f4213a74f806862856b796ef08f028e664bf/mcp-1.25.0-py3-none-any.whl", hash = "sha256:b37c38144a666add0862614cc79ec276e97d72aa8ca26d622818d4e278b9721a" },
-]
-
-[[package]]
-name = "mcp-aktools"
-version = "0.1.13"
-source = { editable = "." }
-dependencies = [
-    { name = "akshare" },
-    { name = "cachetools" },
-    { name = "diskcache" },
-    { name = "fastmcp" },
-    { name = "pre-commit" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "mypy" },
-    { name = "ruff" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "akshare", specifier = ">=1.18.12" },
-    { name = "cachetools", specifier = ">=6.2.0" },
-    { name = "diskcache", specifier = ">=5.6.0" },
-    { name = "fastmcp", specifier = ">=2.0.0" },
-    { name = "pre-commit", specifier = ">=4.5.1" },
-]
-
-[package.metadata.requires-dev]
-dev = [
-    { name = "mypy", specifier = ">=1.19.1" },
-    { name = "ruff", specifier = ">=0.14.11" },
 ]
 
 [[package]]

@@ -1,5 +1,5 @@
 [project]
-name = "mcp-aktools"
+name = "akshare-mcp"
 version = "0.1.13"
 description = "MCP Server for stock and crypto"
 readme = "README.md"
@@ -7,19 +7,26 @@ requires-python = ">=3.10"
 keywords = ["aktools", "akshare", "stock", "trading", "mcp", "llm"]
 license = { text = "MIT" }
 dependencies = [
-    "akshare>=1.17.0",
+    "akshare>=1.18.12",
     "cachetools>=6.2.0",
     "diskcache>=5.6.0",
     "fastmcp>=2.0.0",
+    "pre-commit>=4.5.1",
 ]
 
 [project.urls]
-Homepage = "https://github.com/aahl/mcp-aktools"
-Repository = "https://github.com/aahl/mcp-aktools.git"
+Homepage = "https://github.com/jackywu/akshare-mcp"
+Repository = "https://github.com/jackywu/akshare-mcp.git"
 
 [project.scripts]
-mcp-aktools = "mcp_aktools:main"
+akshare-mcp = "akshare_mcp:main"
 
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
+
+[dependency-groups]
+dev = [
+    "mypy>=1.19.1",
+    "ruff>=0.14.11",
+]

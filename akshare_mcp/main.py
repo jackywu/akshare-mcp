@@ -10,15 +10,21 @@ from fastmcp import FastMCP
 from pydantic import Field
 from datetime import datetime, timedelta
 from starlette.middleware.cors import CORSMiddleware
-from .cache import CacheKey
+from .utils import ak_cache, add_technical_indicators, recent_trade_date
+from .search import ak_search
+from .adapters import stock_us_daily, fund_etf_hist_sina
+from .news import stock_news_em, newsnow_news
 
-_LOGGER = logging.getLogger(__name__)
-_LOGGER.setLevel(logging.INFO)
+logger = logging.getLogger(__name__)
+logger.addHandler(logging.NullHandler())
 
 mcp = FastMCP(name="mcp-aktools", version="0.1.13")
 
 field_symbol = Field(description="股票代码")
-field_market = Field("sh", description="股票市场，仅支持: sh(上证), sz(深证), hk(港股), us(美股), 不支持加密货币")
+field_market = Field(
+    "sh",
+    description="股票市场，仅支持: sh(上证), sz(深证), hk(港股), us(美股), 不支持加密货币",
+)
 
 OKX_BASE_URL = os.getenv("OKX_BASE_URL") or "https://www.okx.com"
 BINANCE_BASE_URL = os.getenv("BINANCE_BASE_URL") or "https://www.binance.com"
@@ -28,10 +34,12 @@ USER_AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10) AppleWebKit/537.36 Chro
 @mcp.tool(
     title="查找股票代码",
     description="根据股票名称、公司名称等关键词查找股票代码, 不支持加密货币。"
-                "该工具比较耗时，当你知道股票代码或用户已指定股票代码时，建议直接通过股票代码使用其他工具",
+    "该工具比较耗时，当你知道股票代码或用户已指定股票代码时，建议直接通过股票代码使用其他工具",
 )
 def search(
-    keyword: str = Field(description="搜索关键词，公司名称、股票名称、股票代码、证券简称"),
+    keyword: str = Field(
+        description="搜索关键词，公司名称、股票名称、股票代码、证券简称"
+    ),
     market: str = field_market,
 ):
     info = ak_search(None, keyword, market)
@@ -42,7 +50,7 @@ def search(
 
 
 @mcp.tool(
-    title="获取股票信息",
+    title="获取股票基本信息",
     description="根据股票代码和市场获取股票基本信息, 不支持加密货币",
 )
 def stock_info(
@@ -69,13 +77,38 @@ def stock_info(
 
 
 @mcp.tool(
+    title="获取股票概要信息",
+    description="根据股票代码和市场获取股票概要信息，包括公司简介、IPO信息等",
+)
+def stock_summary(
+    symbol: str = field_symbol,
+    market: str = field_market,
+):
+    if market in ["sh", "sz"]:
+        symbol = f"{market.upper()}{symbol}"
+        df = ak_cache(ak.stock_individual_basic_info_xq, symbol=symbol, ttl=86400)
+    elif market == "hk":
+        df = ak_cache(ak.stock_individual_basic_info_hk_xq, symbol=symbol, ttl=86400)
+    elif market == "us":
+        df = ak_cache(ak.stock_individual_basic_info_us_xq, symbol=symbol, ttl=86400)
+    else:
+        return f"Unsupported market: {market}"
+
+    if df is not None and not df.empty:
+        return df.to_string()
+    return f"Not Found for {symbol}.{market}"
+
+
+@mcp.tool(
     title="获取股票历史价格",
     description="根据股票代码和市场获取股票历史价格及技术指标, 不支持加密货币",
 )
 def stock_prices(
     symbol: str = field_symbol,
     market: str = field_market,
-    period: str = Field("daily", description="周期，如: daily(日线), weekly(周线，不支持美股)"),
+    period: str = Field(
+        "daily", description="周期，如: daily(日线), weekly(周线，不支持美股)"
+    ),
     limit: int = Field(30, description="返回数量(int)", strict=False),
 ):
     if period == "weekly":
@@ -100,31 +133,31 @@ def stock_prices(
             continue
         add_technical_indicators(dfs, dfs["收盘"], dfs["最低"], dfs["最高"])
         columns = [
-            "日期", "开盘", "收盘", "最高", "最低", "成交量", "换手率",
-            "MACD", "DIF", "DEA", "KDJ.K", "KDJ.D", "KDJ.J", "RSI", "BOLL.U", "BOLL.M", "BOLL.L",
+            "日期",
+            "开盘",
+            "收盘",
+            "最高",
+            "最低",
+            "成交量",
+            "换手率",
+            "MACD",
+            "DIF",
+            "DEA",
+            "KDJ.K",
+            "KDJ.D",
+            "KDJ.J",
+            "RSI",
+            "BOLL.U",
+            "BOLL.M",
+            "BOLL.L",
         ]
-        all = dfs.to_csv(columns=columns, index=False, float_format="%.2f").strip().split("\n")
+        all = (
+            dfs.to_csv(columns=columns, index=False, float_format="%.2f")
+            .strip()
+            .split("\n")
+        )
         return "\n".join([all[0], *all[-limit:]])
     return f"Not Found for {symbol}.{market}"
-
-
-def stock_us_daily(symbol, start_date="2025-01-01", period="daily"):
-    dfs = ak.stock_us_daily(symbol=symbol)
-    if dfs is None or dfs.empty:
-        return None
-    dfs.rename(columns={"date": "日期", "open": "开盘", "close": "收盘", "high": "最高", "low": "最低", "volume": "成交量"}, inplace=True)
-    dfs["换手率"] = None
-    dfs.index = pd.to_datetime(dfs["日期"], errors="coerce")
-    return dfs[start_date:"2222-01-01"]
-
-def fund_etf_hist_sina(symbol, market="sh", start_date="2025-01-01", period="daily"):
-    dfs = ak.fund_etf_hist_sina(symbol=f"{market}{symbol}")
-    if dfs is None or dfs.empty:
-        return None
-    dfs.rename(columns={"date": "日期", "open": "开盘", "close": "收盘", "high": "最高", "low": "最低", "volume": "成交量"}, inplace=True)
-    dfs["换手率"] = None
-    dfs.index = pd.to_datetime(dfs["日期"], errors="coerce")
-    return dfs[start_date:"2222-01-01"]
 
 
 @mcp.tool(
@@ -135,39 +168,20 @@ def stock_news(
     symbol: str = Field(description="股票代码/加密货币符号"),
     limit: int = Field(15, description="返回数量(int)", strict=False),
 ):
-    news = list(dict.fromkeys([
-        v["新闻内容"]
-        for v in ak_cache(stock_news_em, symbol=symbol, ttl=3600).to_dict(orient="records")
-        if isinstance(v, dict)
-    ]))
+    news = list(
+        dict.fromkeys(
+            [
+                v["新闻内容"]
+                for v in ak_cache(stock_news_em, symbol=symbol, ttl=3600).to_dict(
+                    orient="records"
+                )
+                if isinstance(v, dict)
+            ]
+        )
+    )
     if news:
         return "\n".join(news[0:limit])
     return f"Not Found for {symbol}"
-
-def stock_news_em(symbol, limit=20):
-    cbk = "jQuery351013927587392975826_1763361926020"
-    resp = requests.get(
-        "http://search-api-web.eastmoney.com/search/jsonp",
-        headers={
-            "User-Agent": USER_AGENT,
-            "Referer": f"https://so.eastmoney.com/news/s?keyword={symbol}",
-        },
-        params={
-            "cb": cbk,
-            "param": '{"uid":"",'
-                     f'"keyword":"{symbol}",'
-                     '"type":["cmsArticleWebOld"],"client":"web","clientType":"web","clientVersion":"curr",'
-                     '"param":{"cmsArticleWebOld":{"searchScope":"default","sort":"default","pageIndex":1,"pageSize":10,'
-                     '"preTag":"<em>","postTag":"</em>"}}}',
-        },
-    )
-    text = resp.text.replace(cbk, "").strip().strip("()")
-    data = json.loads(text) or {}
-    dfs = pd.DataFrame(data.get("result", {}).get("cmsArticleWebOld") or [])
-    dfs.sort_values("date", ascending=False, inplace=True)
-    dfs = dfs.head(limit)
-    dfs["新闻内容"] = dfs["content"].str.replace(r"</?em>", "", regex=True)
-    return dfs
 
 
 @mcp.tool(
@@ -189,7 +203,9 @@ def stock_indicators_a(
 def stock_indicators_hk(
     symbol: str = field_symbol,
 ):
-    dfs = ak_cache(ak.stock_financial_hk_analysis_indicator_em, symbol=symbol, indicator="报告期")
+    dfs = ak_cache(
+        ak.stock_financial_hk_analysis_indicator_em, symbol=symbol, indicator="报告期"
+    )
     keys = dfs.to_csv(index=False, float_format="%.3f").strip().split("\n")
     return "\n".join(keys[0:15])
 
@@ -201,7 +217,9 @@ def stock_indicators_hk(
 def stock_indicators_us(
     symbol: str = field_symbol,
 ):
-    dfs = ak_cache(ak.stock_financial_us_analysis_indicator_em, symbol=symbol, indicator="单季报")
+    dfs = ak_cache(
+        ak.stock_financial_us_analysis_indicator_em, symbol=symbol, indicator="单季报"
+    )
     keys = dfs.to_csv(index=False, float_format="%.3f").strip().split("\n")
     return "\n".join(keys[0:15])
 
@@ -219,23 +237,10 @@ def get_current_time():
         start = now.date() - timedelta(days=5)
         ended = now.date() + timedelta(days=5)
         dates = [
-            d.strftime("%Y-%m-%d")
-            for d in dfs["trade_date"]
-            if start <= d <= ended
+            d.strftime("%Y-%m-%d") for d in dfs["trade_date"] if start <= d <= ended
         ]
         texts.append(f", 最近交易日有: {','.join(dates)}")
     return "".join(texts)
-
-def recent_trade_date():
-    now = datetime.now().date()
-    dfs = ak_cache(ak.tool_trade_date_hist_sina, ttl=43200)
-    if dfs is None:
-        return now
-    dfs.sort_values("trade_date", ascending=False, inplace=True)
-    for d in dfs["trade_date"]:
-        if d <= now:
-            return d
-    return now
 
 
 @mcp.tool(
@@ -243,7 +248,9 @@ def recent_trade_date():
     description="获取中国A股市场(上证、深证)的所有涨停股票",
 )
 def stock_zt_pool_em(
-    date: str = Field("", description="交易日日期(可选)，默认为最近的交易日，格式: 20251231"),
+    date: str = Field(
+        "", description="交易日日期(可选)，默认为最近的交易日，格式: 20251231"
+    ),
     limit: int = Field(50, description="返回数量(int,30-100)", strict=False),
 ):
     if not date:
@@ -265,7 +272,9 @@ def stock_zt_pool_em(
     description="获取中国A股市场(上证、深证)的强势股池数据",
 )
 def stock_zt_pool_strong_em(
-    date: str = Field("", description="交易日日期(可选)，默认为最近的交易日，格式: 20251231"),
+    date: str = Field(
+        "", description="交易日日期(可选)，默认为最近的交易日，格式: 20251231"
+    ),
     limit: int = Field(50, description="返回数量(int,30-100)", strict=False),
 ):
     if not date:
@@ -298,10 +307,17 @@ def stock_lhb_ggtj_sina(
     description="获取中国A股市场(上证、深证)的行业资金流向数据",
 )
 def stock_sector_fund_flow_rank(
-    days: str = Field("今日", description="天数，仅支持: {'今日','5日','10日'}，如果需要获取今日数据，请确保是交易日"),
-    cate: str = Field("行业资金流", description="仅支持: {'行业资金流','概念资金流','地域资金流'}"),
+    days: str = Field(
+        "今日",
+        description="天数，仅支持: {'今日','5日','10日'}，如果需要获取今日数据，请确保是交易日",
+    ),
+    cate: str = Field(
+        "行业资金流", description="仅支持: {'行业资金流','概念资金流','地域资金流'}"
+    ),
 ):
-    dfs = ak_cache(ak.stock_sector_fund_flow_rank, indicator=days, sector_type=cate, ttl=1200)
+    dfs = ak_cache(
+        ak.stock_sector_fund_flow_rank, indicator=days, sector_type=cate, ttl=1200
+    )
     if dfs is None:
         return "获取数据失败"
     try:
@@ -333,46 +349,19 @@ def stock_news_global():
     return "\n".join(news)
 
 
-def newsnow_news(channels=None):
-    base = os.getenv("NEWSNOW_BASE_URL")
-    if not base:
-        return []
-    if not channels:
-        channels = os.getenv("NEWSNOW_CHANNELS") or "wallstreetcn-quick,cls-telegraph,jin10"
-    if isinstance(channels, str):
-        channels = channels.split(",")
-    all = []
-    try:
-        res = requests.post(
-            f"{base}/api/s/entire",
-            json={"sources": channels},
-            headers={
-                "User-Agent": USER_AGENT,
-                "Referer": base,
-            },
-            timeout=60,
-        )
-        lst = res.json() or []
-        for item in lst:
-            for v in item.get("items", [])[0:15]:
-                title = v.get("title", "")
-                extra = v.get("extra") or {}
-                hover = extra.get("hover") or title
-                info = extra.get("info") or ""
-                all.append(f"{hover} {info}".strip().replace("\n", " "))
-    except Exception:
-        pass
-    return all
-
-
 @mcp.tool(
     title="获取加密货币历史价格",
     description="获取OKX加密货币的历史K线数据，包括价格、交易量和技术指标",
 )
 def okx_prices(
     instId: str = Field("BTC-USDT", description="产品ID，格式: BTC-USDT"),
-    bar: str = Field("1H", description="K线时间粒度，仅支持: [1m/3m/5m/15m/30m/1H/2H/4H/6H/12H/1D/2D/3D/1W/1M/3M] 除分钟为小写m外,其余均为大写"),
-    limit: int = Field(100, description="返回数量(int)，最大300，最小建议30", strict=False),
+    bar: str = Field(
+        "1H",
+        description="K线时间粒度，仅支持: [1m/3m/5m/15m/30m/1H/2H/4H/6H/12H/1D/2D/3D/1W/1M/3M] 除分钟为小写m外,其余均为大写",
+    ),
+    limit: int = Field(
+        100, description="返回数量(int)，最大300，最小建议30", strict=False
+    ),
 ):
     if not bar.endswith("m"):
         bar = bar.upper()
@@ -389,7 +378,17 @@ def okx_prices(
     dfs = pd.DataFrame(data.get("data", []))
     if dfs.empty:
         return pd.DataFrame()
-    dfs.columns = ["时间", "开盘", "最高", "最低", "收盘", "成交量", "成交额", "成交额USDT", "K线已完结"]
+    dfs.columns = [
+        "时间",
+        "开盘",
+        "最高",
+        "最低",
+        "收盘",
+        "成交量",
+        "成交额",
+        "成交额USDT",
+        "K线已完结",
+    ]
     dfs.sort_values("时间", inplace=True)
     dfs["时间"] = pd.to_datetime(dfs["时间"], errors="coerce", unit="ms")
     dfs["开盘"] = pd.to_numeric(dfs["开盘"], errors="coerce")
@@ -400,10 +399,29 @@ def okx_prices(
     dfs["成交额"] = pd.to_numeric(dfs["成交额"], errors="coerce")
     add_technical_indicators(dfs, dfs["收盘"], dfs["最低"], dfs["最高"])
     columns = [
-        "时间", "开盘", "收盘", "最高", "最低", "成交量", "成交额",
-        "MACD", "DIF", "DEA", "KDJ.K", "KDJ.D", "KDJ.J", "RSI", "BOLL.U", "BOLL.M", "BOLL.L",
+        "时间",
+        "开盘",
+        "收盘",
+        "最高",
+        "最低",
+        "成交量",
+        "成交额",
+        "MACD",
+        "DIF",
+        "DEA",
+        "KDJ.K",
+        "KDJ.D",
+        "KDJ.J",
+        "RSI",
+        "BOLL.U",
+        "BOLL.M",
+        "BOLL.L",
     ]
-    all = dfs.to_csv(columns=columns, index=False, float_format="%.2f").strip().split("\n")
+    all = (
+        dfs.to_csv(columns=columns, index=False, float_format="%.2f")
+        .strip()
+        .split("\n")
+    )
     return "\n".join([all[0], *all[-limit:]])
 
 
@@ -413,7 +431,9 @@ def okx_prices(
 )
 def okx_loan_ratios(
     symbol: str = Field("BTC", description="币种，格式: BTC 或 ETH"),
-    period: str = Field("1h", description="时间粒度，仅支持: [5m/1H/1D] 注意大小写，仅分钟为小写m"),
+    period: str = Field(
+        "1h", description="时间粒度，仅支持: [5m/1H/1D] 注意大小写，仅分钟为小写m"
+    ),
 ):
     res = requests.get(
         f"{OKX_BASE_URL}/api/v5/rubik/stat/margin/loan-ratio",
@@ -439,7 +459,9 @@ def okx_loan_ratios(
 )
 def okx_taker_volume(
     symbol: str = Field("BTC", description="币种，格式: BTC 或 ETH"),
-    period: str = Field("1h", description="时间粒度，仅支持: [5m/1H/1D] 注意大小写，仅分钟为小写m"),
+    period: str = Field(
+        "1h", description="时间粒度，仅支持: [5m/1H/1D] 注意大小写，仅分钟为小写m"
+    ),
     instType: str = Field("SPOT", description="产品类型 SPOT:现货 CONTRACTS:衍生品"),
 ):
     res = requests.get(
@@ -472,17 +494,17 @@ def binance_ai_report(
     res = requests.post(
         f"{BINANCE_BASE_URL}/bapi/bigdata/v3/friendly/bigdata/search/ai-report/report",
         json={
-            'lang': 'zh-CN',
-            'token': symbol,
-            'symbol': f'{symbol}USDT',
-            'product': 'web-spot',
-            'timestamp': int(time.time() * 1000),
-            'translateToken': None,
+            "lang": "zh-CN",
+            "token": symbol,
+            "symbol": f"{symbol}USDT",
+            "product": "web-spot",
+            "timestamp": int(time.time() * 1000),
+            "translateToken": None,
         },
         headers={
-            'User-Agent': USER_AGENT,
-            'Referer': f'https://www.binance.com/zh-CN/trade/{symbol}_USDT?type=spot',
-            'lang': 'zh-CN',
+            "User-Agent": USER_AGENT,
+            "Referer": f"https://www.binance.com/zh-CN/trade/{symbol}_USDT?type=spot",
+            "lang": "zh-CN",
         },
         timeout=20,
     )
@@ -493,17 +515,17 @@ def binance_ai_report(
             resp = json.loads(res.text.strip()) or {}
         except Exception:
             return res.text
-    data = resp.get('data') or {}
-    report = data.get('report') or {}
-    translated = report.get('translated') or report.get('original') or {}
-    modules = translated.get('modules') or []
+    data = resp.get("data") or {}
+    report = data.get("report") or {}
+    translated = report.get("translated") or report.get("original") or {}
+    modules = translated.get("modules") or []
     txts = []
     for module in modules:
-        if tit := module.get('overview'):
+        if tit := module.get("overview"):
             txts.append(tit)
-        for point in module.get('points', []):
-            txts.append(point.get('content', ''))
-    return '\n'.join(txts)
+        for point in module.get("points", []):
+            txts.append(point.get("content", ""))
+    return "\n".join(txts)
 
 
 @mcp.tool(
@@ -524,101 +546,25 @@ def trading_suggest(
     }
 
 
-def ak_search(symbol=None, keyword=None, market=None):
-    markets = [
-        ["sh", ak.stock_info_a_code_name, "code", "name"],
-        ["sh", ak.stock_info_sh_name_code, "证券代码", "证券简称"],
-        ["sz", ak.stock_info_sz_name_code, "A股代码", "A股简称"],
-        ["hk", ak.stock_hk_spot, "代码", "中文名称"],
-        ["hk", ak.stock_hk_spot_em, "代码", "名称"],
-        ["us", ak.get_us_stock_name, "symbol", "cname"],
-        ["us", ak.get_us_stock_name, "symbol", "name"],
-        ["sh", ak.fund_etf_spot_ths, "基金代码", "基金名称"],
-        ["sz", ak.fund_etf_spot_ths, "基金代码", "基金名称"],
-        ["sh", ak.fund_info_index_em, "基金代码", "基金名称"],
-        ["sz", ak.fund_info_index_em, "基金代码", "基金名称"],
-        ["sh", ak.fund_etf_spot_em, "代码", "名称"],
-        ["sz", ak.fund_etf_spot_em, "代码", "名称"],
-    ]
-    for m in markets:
-        if market and market != m[0]:
-            continue
-        all = ak_cache(m[1], ttl=86400, ttl2=86400*7)
-        if all is None or all.empty:
-            continue
-        for _, v in all.iterrows():
-            code, name = str(v[m[2]]).upper(), str(v[m[3]]).upper()
-            if symbol and symbol.upper() == code:
-                return v
-            if keyword and keyword.upper() in [code, name]:
-                return v
-        for _, v in all.iterrows() if keyword else []:
-            name = str(v[m[3]])
-            if len(keyword) >= 4 and keyword in name:
-                return v
-            if name.startswith(keyword):
-                return v
-    return None
-
-
-def ak_cache(fun, *args, **kwargs) -> pd.DataFrame | None:
-    key = kwargs.pop("key", None)
-    if not key:
-        key = f"{fun.__name__}-{args}-{kwargs}"
-    ttl1 = kwargs.pop("ttl", 86400)
-    ttl2 = kwargs.pop("ttl2", None)
-    cache = CacheKey.init(key, ttl1, ttl2)
-    all = cache.get()
-    if all is None:
-        try:
-            _LOGGER.info("Request akshare: %s", [key, args, kwargs])
-            all = fun(*args, **kwargs)
-            cache.set(all)
-        except Exception as exc:
-            _LOGGER.exception(str(exc))
-    return all
-
-def add_technical_indicators(df, clos, lows, high):
-    # 计算MACD指标
-    ema12 = clos.ewm(span=12, adjust=False).mean()
-    ema26 = clos.ewm(span=26, adjust=False).mean()
-    df["DIF"] = ema12 - ema26
-    df["DEA"] = df["DIF"].ewm(span=9, adjust=False).mean()
-    df["MACD"] = (df["DIF"] - df["DEA"]) * 2
-
-    # 计算KDJ指标
-    low_min  = lows.rolling(window=9, min_periods=1).min()
-    high_max = high.rolling(window=9, min_periods=1).max()
-    rsv = (clos - low_min) / (high_max - low_min) * 100
-    df["KDJ.K"] = rsv.ewm(com=2, adjust=False).mean()
-    df["KDJ.D"] = df["KDJ.K"].ewm(com=2, adjust=False).mean()
-    df["KDJ.J"] = 3 * df["KDJ.K"] - 2 * df["KDJ.D"]
-
-    # 计算RSI指标
-    delta = clos.diff()
-    gain = delta.where(delta > 0, 0)
-    loss = -delta.where(delta < 0, 0)
-    avg_gain = gain.rolling(window=14).mean()
-    avg_loss = loss.rolling(window=14).mean()
-    rs = avg_gain / avg_loss
-    df["RSI"] = 100 - (100 / (1 + rs))
-
-    # 计算布林带指标
-    df["BOLL.M"] = clos.rolling(window=20).mean()
-    std = clos.rolling(window=20).std()
-    df["BOLL.U"] = df["BOLL.M"] + 2 * std
-    df["BOLL.L"] = df["BOLL.M"] - 2 * std
-
-
 def main():
     mode = os.getenv("TRANSPORT")
     port = int(os.getenv("PORT", 0)) or 80
     parser = argparse.ArgumentParser(description="AkTools MCP Server")
-    parser.add_argument("--http", action="store_true", help="Use streamable HTTP mode instead of stdio")
-    parser.add_argument("--host", default="0.0.0.0", help="Host to bind to (default: 0.0.0.0)")
-    parser.add_argument("--port", type=int, default=port, help=f"Port to listen on (default: {port})")
+    parser.add_argument(
+        "--http", action="store_true", help="Use streamable HTTP mode instead of stdio"
+    )
+    parser.add_argument(
+        "--host", default="0.0.0.0", help="Host to bind to (default: 0.0.0.0)"
+    )
+    parser.add_argument(
+        "--port", type=int, default=port, help=f"Port to listen on (default: {port})"
+    )
 
     args = parser.parse_args()
+    logging.basicConfig(
+        level=logging.INFO,
+        format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
+    )
     if args.http or mode == "http":
         app = mcp.http_app()
         app.add_middleware(
@@ -633,6 +579,7 @@ def main():
         mcp.run(transport="http", host=args.host, port=args.port)
     else:
         mcp.run()
+
 
 if __name__ == "__main__":
     main()

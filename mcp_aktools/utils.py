@@ -1,7 +1,7 @@
 import logging
 import pandas as pd
 import akshare as ak
-from datetime import datetime, timedelta
+from datetime import datetime
 from .cache import CacheKey
 
 logger = logging.getLogger(__name__)
@@ -34,7 +34,7 @@ def add_technical_indicators(df, clos, lows, high):
     df["MACD"] = (df["DIF"] - df["DEA"]) * 2
 
     # 计算KDJ指标
-    low_min  = lows.rolling(window=9, min_periods=1).min()
+    low_min = lows.rolling(window=9, min_periods=1).min()
     high_max = high.rolling(window=9, min_periods=1).max()
     rsv = (clos - low_min) / (high_max - low_min) * 100
     df["KDJ.K"] = rsv.ewm(com=2, adjust=False).mean()

@@ -80,7 +80,7 @@ def stock_info(
     title="获取股票详细信息",
     description="根据股票代码和市场获取股票详细档案信息，包括公司简介、IPO信息等",
 )
-def stock_details(
+def stock_summary(
     symbol: str = field_symbol,
     market: str = field_market,
 ):

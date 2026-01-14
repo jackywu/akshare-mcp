@@ -12,8 +12,8 @@ from datetime import datetime, timedelta
 from starlette.middleware.cors import CORSMiddleware
 from .cache import CacheKey
 
-_LOGGER = logging.getLogger(__name__)
-_LOGGER.setLevel(logging.INFO)
+logger = logging.getLogger(__name__)
+logger.addHandler(logging.NullHandler())
 
 mcp = FastMCP(name="mcp-aktools", version="0.1.13")
 
@@ -571,11 +571,11 @@ def ak_cache(fun, *args, **kwargs) -> pd.DataFrame | None:
     all = cache.get()
     if all is None:
         try:
-            _LOGGER.info("Request akshare: %s", [key, args, kwargs])
+            logger.info("Request akshare: %s", [key, args, kwargs])
             all = fun(*args, **kwargs)
             cache.set(all)
         except Exception as exc:
-            _LOGGER.exception(str(exc))
+            logger.exception(str(exc))
     return all
 
 def add_technical_indicators(df, clos, lows, high):
@@ -619,6 +619,7 @@ def main():
     parser.add_argument("--port", type=int, default=port, help=f"Port to listen on (default: {port})")
 
     args = parser.parse_args()
+    logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(name)s - %(levelname)s - %(message)s')
     if args.http or mode == "http":
         app = mcp.http_app()
         app.add_middleware(

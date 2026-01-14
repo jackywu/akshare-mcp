@@ -11,6 +11,10 @@ from pydantic import Field
 from datetime import datetime, timedelta
 from starlette.middleware.cors import CORSMiddleware
 from .cache import CacheKey
+from .utils import ak_cache, add_technical_indicators, recent_trade_date
+from .search import ak_search
+from .adapters import stock_us_daily, fund_etf_hist_sina
+from .news import stock_news_em, newsnow_news
 
 logger = logging.getLogger(__name__)
 logger.addHandler(logging.NullHandler())
@@ -69,6 +73,31 @@ def stock_info(
 
 
 @mcp.tool(
+    title="获取股票详细信息",
+    description="根据股票代码和市场获取股票详细档案信息，包括公司简介、IPO信息等",
+)
+def stock_details(
+    symbol: str = field_symbol,
+    market: str = field_market,
+):
+    if market in ["sh", "sz"]:
+        symbol = f"{market.upper()}{symbol}"
+        df = ak_cache(ak.stock_individual_basic_info_xq, symbol=symbol, ttl=86400)
+    elif market == "hk":
+        df = ak_cache(ak.stock_individual_basic_info_hk_xq, symbol=symbol, ttl=86400)
+    elif market == "us":
+        df = ak_cache(ak.stock_individual_basic_info_us_xq, symbol=symbol, ttl=86400)
+    else:
+        return f"Unsupported market: {market}"
+
+    if df is not None and not df.empty:
+        return df.to_string()
+    return f"Not Found for {symbol}.{market}"
+
+
+
+
+@mcp.tool(
     title="获取股票历史价格",
     description="根据股票代码和市场获取股票历史价格及技术指标, 不支持加密货币",
 )
@@ -108,23 +137,7 @@ def stock_prices(
     return f"Not Found for {symbol}.{market}"
 
 
-def stock_us_daily(symbol, start_date="2025-01-01", period="daily"):
-    dfs = ak.stock_us_daily(symbol=symbol)
-    if dfs is None or dfs.empty:
-        return None
-    dfs.rename(columns={"date": "日期", "open": "开盘", "close": "收盘", "high": "最高", "low": "最低", "volume": "成交量"}, inplace=True)
-    dfs["换手率"] = None
-    dfs.index = pd.to_datetime(dfs["日期"], errors="coerce")
-    return dfs[start_date:"2222-01-01"]
 
-def fund_etf_hist_sina(symbol, market="sh", start_date="2025-01-01", period="daily"):
-    dfs = ak.fund_etf_hist_sina(symbol=f"{market}{symbol}")
-    if dfs is None or dfs.empty:
-        return None
-    dfs.rename(columns={"date": "日期", "open": "开盘", "close": "收盘", "high": "最高", "low": "最低", "volume": "成交量"}, inplace=True)
-    dfs["换手率"] = None
-    dfs.index = pd.to_datetime(dfs["日期"], errors="coerce")
-    return dfs[start_date:"2222-01-01"]
 
 
 @mcp.tool(
@@ -144,30 +157,7 @@ def stock_news(
         return "\n".join(news[0:limit])
     return f"Not Found for {symbol}"
 
-def stock_news_em(symbol, limit=20):
-    cbk = "jQuery351013927587392975826_1763361926020"
-    resp = requests.get(
-        "http://search-api-web.eastmoney.com/search/jsonp",
-        headers={
-            "User-Agent": USER_AGENT,
-            "Referer": f"https://so.eastmoney.com/news/s?keyword={symbol}",
-        },
-        params={
-            "cb": cbk,
-            "param": '{"uid":"",'
-                     f'"keyword":"{symbol}",'
-                     '"type":["cmsArticleWebOld"],"client":"web","clientType":"web","clientVersion":"curr",'
-                     '"param":{"cmsArticleWebOld":{"searchScope":"default","sort":"default","pageIndex":1,"pageSize":10,'
-                     '"preTag":"<em>","postTag":"</em>"}}}',
-        },
-    )
-    text = resp.text.replace(cbk, "").strip().strip("()")
-    data = json.loads(text) or {}
-    dfs = pd.DataFrame(data.get("result", {}).get("cmsArticleWebOld") or [])
-    dfs.sort_values("date", ascending=False, inplace=True)
-    dfs = dfs.head(limit)
-    dfs["新闻内容"] = dfs["content"].str.replace(r"</?em>", "", regex=True)
-    return dfs
+
 
 
 @mcp.tool(
@@ -226,16 +216,7 @@ def get_current_time():
         texts.append(f", 最近交易日有: {','.join(dates)}")
     return "".join(texts)
 
-def recent_trade_date():
-    now = datetime.now().date()
-    dfs = ak_cache(ak.tool_trade_date_hist_sina, ttl=43200)
-    if dfs is None:
-        return now
-    dfs.sort_values("trade_date", ascending=False, inplace=True)
-    for d in dfs["trade_date"]:
-        if d <= now:
-            return d
-    return now
+
 
 
 @mcp.tool(
@@ -333,36 +314,7 @@ def stock_news_global():
     return "\n".join(news)
 
 
-def newsnow_news(channels=None):
-    base = os.getenv("NEWSNOW_BASE_URL")
-    if not base:
-        return []
-    if not channels:
-        channels = os.getenv("NEWSNOW_CHANNELS") or "wallstreetcn-quick,cls-telegraph,jin10"
-    if isinstance(channels, str):
-        channels = channels.split(",")
-    all = []
-    try:
-        res = requests.post(
-            f"{base}/api/s/entire",
-            json={"sources": channels},
-            headers={
-                "User-Agent": USER_AGENT,
-                "Referer": base,
-            },
-            timeout=60,
-        )
-        lst = res.json() or []
-        for item in lst:
-            for v in item.get("items", [])[0:15]:
-                title = v.get("title", "")
-                extra = v.get("extra") or {}
-                hover = extra.get("hover") or title
-                info = extra.get("info") or ""
-                all.append(f"{hover} {info}".strip().replace("\n", " "))
-    except Exception:
-        pass
-    return all
+
 
 
 @mcp.tool(
@@ -524,90 +476,7 @@ def trading_suggest(
     }
 
 
-def ak_search(symbol=None, keyword=None, market=None):
-    markets = [
-        ["sh", ak.stock_info_a_code_name, "code", "name"],
-        ["sh", ak.stock_info_sh_name_code, "证券代码", "证券简称"],
-        ["sz", ak.stock_info_sz_name_code, "A股代码", "A股简称"],
-        ["hk", ak.stock_hk_spot, "代码", "中文名称"],
-        ["hk", ak.stock_hk_spot_em, "代码", "名称"],
-        ["us", ak.get_us_stock_name, "symbol", "cname"],
-        ["us", ak.get_us_stock_name, "symbol", "name"],
-        ["sh", ak.fund_etf_spot_ths, "基金代码", "基金名称"],
-        ["sz", ak.fund_etf_spot_ths, "基金代码", "基金名称"],
-        ["sh", ak.fund_info_index_em, "基金代码", "基金名称"],
-        ["sz", ak.fund_info_index_em, "基金代码", "基金名称"],
-        ["sh", ak.fund_etf_spot_em, "代码", "名称"],
-        ["sz", ak.fund_etf_spot_em, "代码", "名称"],
-    ]
-    for m in markets:
-        if market and market != m[0]:
-            continue
-        all = ak_cache(m[1], ttl=86400, ttl2=86400*7)
-        if all is None or all.empty:
-            continue
-        for _, v in all.iterrows():
-            code, name = str(v[m[2]]).upper(), str(v[m[3]]).upper()
-            if symbol and symbol.upper() == code:
-                return v
-            if keyword and keyword.upper() in [code, name]:
-                return v
-        for _, v in all.iterrows() if keyword else []:
-            name = str(v[m[3]])
-            if len(keyword) >= 4 and keyword in name:
-                return v
-            if name.startswith(keyword):
-                return v
-    return None
 
-
-def ak_cache(fun, *args, **kwargs) -> pd.DataFrame | None:
-    key = kwargs.pop("key", None)
-    if not key:
-        key = f"{fun.__name__}-{args}-{kwargs}"
-    ttl1 = kwargs.pop("ttl", 86400)
-    ttl2 = kwargs.pop("ttl2", None)
-    cache = CacheKey.init(key, ttl1, ttl2)
-    all = cache.get()
-    if all is None:
-        try:
-            logger.info("Request akshare: %s", [key, args, kwargs])
-            all = fun(*args, **kwargs)
-            cache.set(all)
-        except Exception as exc:
-            logger.exception(str(exc))
-    return all
-
-def add_technical_indicators(df, clos, lows, high):
-    # 计算MACD指标
-    ema12 = clos.ewm(span=12, adjust=False).mean()
-    ema26 = clos.ewm(span=26, adjust=False).mean()
-    df["DIF"] = ema12 - ema26
-    df["DEA"] = df["DIF"].ewm(span=9, adjust=False).mean()
-    df["MACD"] = (df["DIF"] - df["DEA"]) * 2
-
-    # 计算KDJ指标
-    low_min  = lows.rolling(window=9, min_periods=1).min()
-    high_max = high.rolling(window=9, min_periods=1).max()
-    rsv = (clos - low_min) / (high_max - low_min) * 100
-    df["KDJ.K"] = rsv.ewm(com=2, adjust=False).mean()
-    df["KDJ.D"] = df["KDJ.K"].ewm(com=2, adjust=False).mean()
-    df["KDJ.J"] = 3 * df["KDJ.K"] - 2 * df["KDJ.D"]
-
-    # 计算RSI指标
-    delta = clos.diff()
-    gain = delta.where(delta > 0, 0)
-    loss = -delta.where(delta < 0, 0)
-    avg_gain = gain.rolling(window=14).mean()
-    avg_loss = loss.rolling(window=14).mean()
-    rs = avg_gain / avg_loss
-    df["RSI"] = 100 - (100 / (1 + rs))
-
-    # 计算布林带指标
-    df["BOLL.M"] = clos.rolling(window=20).mean()
-    std = clos.rolling(window=20).std()
-    df["BOLL.U"] = df["BOLL.M"] + 2 * std
-    df["BOLL.L"] = df["BOLL.M"] - 2 * std
 
 
 def main():

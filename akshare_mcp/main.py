@@ -14,17 +14,12 @@ from .utils import ak_cache, add_technical_indicators, recent_trade_date
 from .search import ak_search
 from .adapters import stock_us_daily, fund_etf_hist_sina
 from .news import stock_news_em, newsnow_news
+from .models import field_symbol, field_market, StockQueryItem
 
 logger = logging.getLogger(__name__)
 logger.addHandler(logging.NullHandler())
 
 mcp = FastMCP(name="mcp-aktools", version="0.1.13")
-
-field_symbol = Field(description="股票代码")
-field_market = Field(
-    "sh",
-    description="股票市场，仅支持: sh(上证), sz(深证), hk(港股), us(美股), 不支持加密货币",
-)
 
 OKX_BASE_URL = os.getenv("OKX_BASE_URL") or "https://www.okx.com"
 BINANCE_BASE_URL = os.getenv("BINANCE_BASE_URL") or "https://www.binance.com"
@@ -76,17 +71,12 @@ def stock_info(
     return f"Not Found for {symbol}.{market}"
 
 
-@mcp.tool(
-    title="获取股票概要信息",
-    description="根据股票代码和市场获取股票概要信息，包括公司简介、IPO信息等",
-)
-def stock_summary(
-    symbol: str = field_symbol,
-    market: str = field_market,
-):
+def _fetch_summary_data(symbol: str, market: str) -> str:
     if market in ["sh", "sz"]:
-        symbol = f"{market.upper()}{symbol}"
-        df = ak_cache(ak.stock_individual_basic_info_xq, symbol=symbol, ttl=86400)
+        search_symbol = f"{market.upper()}{symbol}"
+        df = ak_cache(
+            ak.stock_individual_basic_info_xq, symbol=search_symbol, ttl=86400
+        )
     elif market == "hk":
         df = ak_cache(ak.stock_individual_basic_info_hk_xq, symbol=symbol, ttl=86400)
     elif market == "us":
@@ -97,6 +87,27 @@ def stock_summary(
     if df is not None and not df.empty:
         return df.to_string()
     return f"Not Found for {symbol}.{market}"
+
+
+@mcp.tool(
+    title="获取股票概要信息",
+    description="根据股票代码和市场获取股票概要信息，包括公司简介、IPO信息等",
+)
+def stock_summary(
+    symbol: str = field_symbol,
+    market: str = field_market,
+):
+    return _fetch_summary_data(symbol, market)
+
+
+@mcp.tool(
+    title="批量获取股票概要信息",
+    description="批量查询多个股票的概要信息",
+)
+def batch_stock_summary(
+    stocks: list[StockQueryItem] = Field(description="股票信息列表"),
+) -> list[str]:
+    return [_fetch_summary_data(item.symbol, item.market) for item in stocks]
 
 
 @mcp.tool(

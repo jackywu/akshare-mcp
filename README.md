@@ -81,6 +81,8 @@ docker-compose up -d
 
 - `search` - 查找股票代码，支持A股、港股、美股
 - `stock_info` - 获取股票信息
+- `stock_summary` - 获取股票概要信息
+- `batch_stock_summary` - 批量获取股票概要信息
 - `stock_prices` - 获取股票历史价格
 - `stock_indicators_a` - A股关键指标
 - `stock_indicators_hk` - 港股关键指标

@@ -1,8 +1,6 @@
-# 📈 AkTools MCP Server
+# 📈 AkShare MCP Server
 
-<!-- mcp-name: io.github.aahl/mcp-aktools -->
-<!-- [![MCP Badge](https://lobehub.com/badge/mcp/aahl-mcp-aktools)](https://lobehub.com/mcp/aahl-mcp-aktools) -->
-<!-- [![Verified on MseeP](https://mseep.ai/badge.svg)](https://mseep.ai/app/1dd74d48-e77b-49f9-8d67-8c99603336e1) -->
+<!-- mcp-name: jackywu/akshare-mcp -->
 
 基于 akshare 的 MCP (Model Context Protocol) 服务器，提供股票、加密货币的数据查询和分析功能。
 
@@ -23,9 +21,9 @@
 ```yaml
 {
   "mcpServers": {
-    "mcp-aktools": {
+    "akshare-mcp": {
       "command": "uvx",
-      "args": ["mcp-aktools"],
+      "args": ["akshare-mcp"],
       "env": {
         # 全部可选
         "OKX_BASE_URL": "https://okx.4url.cn", # OKX地址，如果你的网络环境无法访问okx.com，可通过此选项配置反代地址
@@ -38,14 +36,14 @@
 }
 ```
 
-### 方式2: [Smithery](https://smithery.ai/server/@aahl/mcp-aktools)
+### 方式2: [Smithery](https://smithery.ai/server/@jackywu/akshare-mcp)
 > 需要通过OAuth授权或Smithery key
 
 ```yaml
 {
   "mcpServers": {
-    "mcp-aktools": {
-      "url": "https://server.smithery.ai/@aahl/mcp-aktools/mcp" # Streamable HTTP
+    "akshare-mcp": {
+      "url": "https://server.smithery.ai/@jackywu/akshare-mcp/mcp" # Streamable HTTP
     }
   }
 }
@@ -53,15 +51,15 @@
 
 ### 方式3: Docker
 ```bash
-mkdir /opt/mcp-aktools
-cd /opt/mcp-aktools
-wget https://raw.githubusercontent.com/aahl/mcp-aktools/refs/heads/main/docker-compose.yml
+mkdir /opt/akshare-mcp
+cd /opt/akshare-mcp
+wget https://raw.githubusercontent.com/jackywu/akshare-mcp/refs/heads/main/docker-compose.yml
 docker-compose up -d
 ```
 ```yaml
 {
   "mcpServers": {
-    "mcp-aktools": {
+    "akshare-mcp": {
       "url": "http://0.0.0.0:8808/mcp" # Streamable HTTP
     }
   }
@@ -69,13 +67,10 @@ docker-compose up -d
 ```
 
 ### 快速开始
-- 在线体验: [![fastmcp.cloud](https://img.shields.io/badge/Cloud-+?label=FastMCP)](https://fastmcp.cloud/xiaomi/aktools/chat)
-- 在线体验: [![smithery.ai](https://smithery.ai/badge/@aahl/mcp-aktools)](https://smithery.ai/server/@aahl/mcp-aktools)
-- 添加到 Cursor [![Install MCP Server](https://cursor.com/deeplink/mcp-install-dark.svg)](https://cursor.com/zh/install-mcp?name=aktools&config=eyJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyJtY3AtYWt0b29scyJdfQ%3D%3D)
-- 添加到 VS Code [![Install MCP Server](https://img.shields.io/badge/VS_Code-+?label=Add+MCP+Server&color=0098FF)](https://insiders.vscode.dev/redirect?url=vscode:mcp/install%3F%7B%22name%22%3A%22aktools%22%2C%22command%22%3A%22uvx%22%2C%22args%22%3A%5B%22mcp-aktools%22%5D%7D)
-- 添加到 Cherry Studio [![Install MCP Server](https://img.shields.io/badge/Cherry_Studio-+?label=Add+MCP+Server&color=FF5F5F)](https://gitee.com/link?target=cherrystudio%3A%2F%2Fmcp%2Finstall%3Fservers%3DeyJtY3BTZXJ2ZXJzIjp7ImFrdG9vbHMiOnsiY29tbWFuZCI6InV2eCIsImFyZ3MiOlsibWNwLWFrdG9vbHMiXX19fQ%3D%3D)
-- 添加到 Claude Code, 执行命令: `claude mcp add aktools -- uvx mcp-aktools`
-- 添加到 OpenAI CodeX, 执行命令: `codex mcp add aktools -- uvx mcp-aktools`
+- 添加到 Cursor [![Install MCP Server](https://cursor.com/deeplink/mcp-install-dark.svg)](https://cursor.com/zh/install-mcp?name=akshare-mcp&config=eyJjb21tYW5kIjoidXZ4IiwiYXJncyI6WyJha3NoYXJlLW1jcCJdfQ%3D%3D)
+- 添加到 VS Code [![Install MCP Server](https://img.shields.io/badge/VS_Code-+?label=Add+MCP+Server&color=0098FF)](https://insiders.vscode.dev/redirect?url=vscode:mcp/install%3F%7B%22name%22%3A%22akshare-mcp%22%2C%22command%22%3A%22uvx%22%2C%22args%22%3A%5B%22akshare-mcp%22%5D%7D)
+- 添加到 Cherry Studio [![Install MCP Server](https://img.shields.io/badge/Cherry_Studio-+?label=Add+MCP+Server&color=FF5F5F)](https://gitee.com/link?target=cherrystudio%3A%2F%2Fmcp%2Finstall%3Fservers%3DeyJtY3BTZXJ2ZXJzIjp7ImFrc2hhcmUtbWNwIjp7ImNvbW1hbmQiOiJ1dngiLCJhcmdzIjpbImFrc2hhcmUtbWNwIl19fX1fQ)
+- 添加到 Claude Code, 执行命令: `claude mcp add akshare-mcp -- uvx akshare-mcp`
 
 ------
 
@@ -122,12 +117,3 @@ docker-compose up -d
 - `binance_ai_report` - 获取加密货币AI分析报告
 
 </details>
-
-
-------
-
-<a href="https://glama.ai/mcp/servers/@al-one/mcp-aktools">
-  <img width="400" src="https://glama.ai/mcp/servers/@al-one/mcp-aktools/badge">
-</a>
-
-[![MseeP.ai Security Assessment Badge](https://mseep.net/pr/aahl-mcp-aktools-badge.png)](https://mseep.ai/app/aahl-mcp-aktools)

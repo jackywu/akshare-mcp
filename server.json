@@ -1,24 +1,28 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-10-17/server.schema.json",
-  "name": "io.github.aahl/mcp-aktools",
-  "title": "AkTools MCP Server",
+  "name": "jackywu/akshare-mcp",
+  "title": "AkShare MCP Server",
   "description": "MCP Server for stock and crypto",
   "version": "0.1.13",
   "repository": {
-    "url": "https://github.com/aahl/mcp-aktools",
+    "url": "https://github.com/jackywu/akshare-mcp",
     "source": "github"
   },
   "packages": [
     {
       "registryType": "pypi",
-      "identifier": "mcp-aktools",
+      "identifier": "akshare-mcp",
       "version": "0.1.13",
-      "transport": {"type": "stdio"}
+      "transport": {
+        "type": "stdio"
+      }
     },
     {
       "registryType": "oci",
-      "identifier": "ghcr.io/aahl/mcp-aktools:latest",
-      "transport": {"type": "stdio"}
+      "identifier": "ghcr.io/jackywu/akshare-mcp:latest",
+      "transport": {
+        "type": "stdio"
+      }
     }
   ]
 }

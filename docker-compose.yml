@@ -1,9 +1,9 @@
 services:
-  mcp-aktools:
-    container_name: mcp_aktools
-    image: ghcr.nju.edu.cn/aahl/mcp-aktools
+  akshare-mcp:
+    container_name: akshare_mcp
+    image: jackywu/akshare-mcp:latest
     ports:
-      - 8808:80
+      - 8001:80
     environment:
       TZ: Asia/Shanghai
       UV_INDEX_URL: https://mirrors.ustc.edu.cn/pypi/simple

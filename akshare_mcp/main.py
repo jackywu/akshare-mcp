@@ -9,6 +9,7 @@ import pandas as pd
 from fastmcp import FastMCP
 from pydantic import Field
 from datetime import datetime, timedelta
+from typing import Annotated
 from starlette.middleware.cors import CORSMiddleware
 from .utils import ak_cache, add_technical_indicators, recent_trade_date
 from .search import ak_search
@@ -105,8 +106,8 @@ def stock_summary(
     description="批量查询多个股票的概要信息",
 )
 def batch_stock_summary(
-    stocks: list[StockQueryItem] = Field(description="股票信息列表"),
-) -> list[str]:
+    stocks: Annotated[list[StockQueryItem], Field(description="股票信息列表")],
+):
     return [_fetch_summary_data(item.symbol, item.market) for item in stocks]
 
 
